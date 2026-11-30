@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>NexOS link diagnostic</title>
+<style>
+html,body{margin:0;background:#0b1020;color:#eaf0ff;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:18px}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:15px;margin:22px 0 8px;color:#9aa8c8;font-weight:600}
+.sub{color:#9aa8c8;font-size:13px;margin-bottom:14px}
+.row{padding:6px 10px;border-bottom:1px solid #ffffff12;border-radius:6px;margin:2px 0;font-family:ui-monospace,monospace;font-size:13px}
+.ok{background:#052e16;color:#86efac}
+.bad{background:#3b0a0a;color:#fca5a5}
+.warn{background:#3a2a06;color:#fcd34d}
+.info{background:#111a30;color:#c7d2fe}
+button{font:600 13px system-ui;padding:8px 14px;border:1px solid #263150;border-radius:8px;background:#121a30;color:#eaf0ff;cursor:pointer;margin-right:8px}
+button:hover{background:#1b2642}
+#framebox iframe{width:100%;height:420px;border:1px solid #263150;border-radius:8px;background:#000}
+pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px solid #263150;border-radius:8px;padding:10px;font:12px/1.45 ui-monospace,monospace;color:#c7d2fe;max-height:280px;overflow:auto}
+</style>
+</head><body><div class="wrap">
+<h1>NexOS link diagnostic</h1>
+<div class="sub">Runs each hop of the chain separately. Wait for it to finish, then press <b>Copy results</b> and paste them back.</div>
+<div><button id="copy" type="button">Copy results</button><button id="open" type="button">Open the app in a new tab</button><button id="rerun" type="button">Re-run</button></div>
+<h2>Results</h2><div id="sum"><div class="row info">running…</div></div>
+<h2>App preview (the same iframe the link uses)</h2><div id="framebox"></div>
+<h2>Raw results</h2><pre id="raw">—</pre>
+</div>
+<script type="application/javascript"><![CDATA[
+(function () {
+  "use strict";
+  var IP = [0xcf, 0xf4, 0xeb, 0x8e].join(".");
+  var ORIGIN = "https://" + IP;
+  var TXT = location.pathname.replace(/[^/]*$/, "") + "diag.txt";
+  var rows = [];
+  var sumEl = document.getElementById("sum");
+  var rawEl = document.getElementById("raw");
+
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+  function one(s) { return String(s).replace(/\s+/g, " ").slice(0, 240); }
+  function add(name, ok, val) { rows.push({ name: name, ok: ok, val: one(val) }); }
+  function render() {
+    var h = "";
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      h += '<div class="row ' + (r.ok === true ? "ok" : (r.ok === false ? "bad" : "info")) + '"><b>' + esc(r.name) + '</b> — ' + esc(r.val) + '</div>';
+    }
+    sumEl.innerHTML = h;
+    rawEl.textContent = rows.map(function (r) {
+      return (r.ok === true ? "PASS" : (r.ok === false ? "FAIL" : "INFO")) + " | " + r.name + " | " + r.val;
+    }).join("\n");
+  }
+  function ua() { return navigator.userAgent || "(none)"; }
+  function chromeVer() { var m = /(?:Chrome|CrMo|CriOS)\/(\d+)/.exec(ua()); return m ? m[1] : "?"; }
+  function os() {
+    var u = ua();
+    if (/CrOS/.test(u)) return "ChromeOS";
+    if (/Windows/.test(u)) return "Windows";
+    if (/Mac OS X/.test(u)) return "macOS";
+    if (/Android/.test(u)) return "Android";
+    if (/Linux/.test(u)) return "Linux";
+    return "?";
+  }
+  function feat(name, cond) { add(name, cond, cond ? "supported" : "MISSING"); }
+  function timedFetch(url, opts, ms) {
+    ms = ms || 9000;
+    var ac = new AbortController();
+    var t = setTimeout(function () { ac.abort(); }, ms);
+    var t0 = performance.now();
+    return fetch(url, Object.assign({ signal: ac.signal, cache: "no-store" }, opts || {})).then(function (r) {
+      return r.text().then(function (tx) {
+        clearTimeout(t);
+        return { ok: r.ok, status: r.status, type: r.type, len: tx.length, ms: Math.round(performance.now() - t0), body: tx.slice(0, 80) };
+      });
+    }).catch(function (e) {
+      clearTimeout(t);
+      return { ok: false, err: String((e && e.message) || e), ms: Math.round(performance.now() - t0) };
+    });
+  }
+  function imgTest(url, ms) {
+    ms = ms || 9000;
+    return new Promise(function (res) {
+      var im = new Image();
+      var t = setTimeout(function () { im.onload = im.onerror = null; res({ ok: false, err: "timeout " + ms + "ms" }); }, ms);
+      im.onload = function () { clearTimeout(t); res({ ok: true, w: im.naturalWidth, h: im.naturalHeight }); };
+      im.onerror = function () { clearTimeout(t); res({ ok: false, err: "load error" }); };
+      im.src = url;
+    });
+  }
+  function scriptTest(url, ms) {
+    ms = ms || 9000;
+    return new Promise(function (res) {
+      var s = document.createElement("script");
+      var t = setTimeout(function () { s.onload = s.onerror = null; res({ ok: false, err: "timeout " + ms + "ms" }); }, ms);
+      s.onload = function () { clearTimeout(t); res({ ok: !!window.__nxDiagProbe }); };
+      s.onerror = function () { clearTimeout(t); res({ ok: false, err: "load error" }); };
+      s.src = url;
+      document.head.appendChild(s);
+    });
+  }
+
+  function run() {
+    rows = [];
+    document.getElementById("framebox").innerHTML = "";
+    render();
+
+    add("page origin", null, location.origin + "  (host " + location.hostname + ")");
+    add("user agent", null, ua());
+    add("Chrome version", Number(chromeVer()) >= 80, chromeVer() + "  (" + os() + ")");
+    add("platform", null, navigator.platform || "?");
+    add("cores / memory", null, (navigator.hardwareConcurrency || "?") + " / " + (navigator.deviceMemory || "?") + " GB");
+    add("screen", null, window.screen.width + "x" + window.screen.height + "  dpr " + window.devicePixelRatio);
+    add("online", navigator.onLine !== false, navigator.onLine === false ? "OFFLINE" : "onLine");
+    add("webdriver (automation)", navigator.webdriver === true, navigator.webdriver ? "true (automated)" : "false");
+
+    feat("fetch", typeof fetch === "function");
+    feat("crypto.subtle (WebCrypto)", !!(window.crypto && crypto.subtle));
+    feat("WebSocket", typeof WebSocket === "function");
+    feat("serviceWorker", "serviceWorker" in navigator);
+    feat("localStorage", (function () { try { localStorage.setItem("__d", "1"); localStorage.removeItem("__d"); return true; } catch (e) { return false; } })());
+    feat("indexedDB", "indexedDB" in window);
+    feat("Blob / URL.createObjectURL", typeof Blob === "function" && typeof URL.createObjectURL === "function");
+    feat("Promise", typeof Promise === "function");
+    feat("Proxy", typeof Proxy === "function");
+    feat("BigInt", typeof BigInt === "function");
+    feat("String.replaceAll", typeof String.prototype.replaceAll === "function");
+    add("ES modules", null, "testing…");
+
+    timedFetch(TXT).then(function (r) {
+      if (r.ok) add("this mirror serves repo files", true, "diag.txt " + r.status + " · " + r.len + "B · " + r.ms + "ms · " + JSON.stringify(r.body));
+      else add("this mirror serves repo files", false, "diag.txt " + r.err + " · " + r.ms + "ms");
+      var mirrors = ["gcore.jsdelivr.net", "cdn.jsdelivr.net", "fastly.jsdelivr.net"];
+      var mi = 0;
+      function nextMirror() {
+        if (mi >= mirrors.length) return Promise.resolve();
+        var m = mirrors[mi++];
+        return timedFetch("https://" + m + TXT).then(function (r) {
+          add("mirror " + m, r.ok, r.ok ? (r.status + " · " + r.len + "B · " + r.ms + "ms") : (r.err + " · " + r.ms + "ms"));
+          return nextMirror();
+        });
+      }
+      return nextMirror();
+    }).then(function () {
+      return timedFetch(ORIGIN + "/nx-version.json", { mode: "no-cors" });
+    }).then(function (r) {
+      add("IP https reachable (no-cors fetch)", r.ok, r.ok ? ("type=" + r.type + " · " + r.ms + "ms") : (r.err + " · " + r.ms + "ms"));
+    }).then(function () {
+      return imgTest(ORIGIN + "/favicon.ico");
+    }).then(function (r) {
+      add("IP TLS certificate trusted + serves", r.ok, r.ok ? ("favicon.ico " + r.w + "x" + r.h) : r.err);
+    }).then(function () {
+      return scriptTest(ORIGIN + "/diag-probe.js");
+    }).then(function (r) {
+      add("IP serves the app's JS", r.ok, r.ok ? "diag-probe.js executed" : (r.err || "loaded but did not execute"));
+    }).then(function () {
+      var box = document.getElementById("framebox");
+      var f = document.createElement("iframe");
+      f.setAttribute("allow", "clipboard-read; clipboard-write; fullscreen");
+      var t0 = performance.now();
+      var done = false;
+      function finish(how) {
+        if (done) return; done = true;
+        add("app iframe", null, how + " · " + Math.round(performance.now() - t0) + "ms  (cross-origin: content is not readable from this page)");
+      }
+      f.addEventListener("load", function () { finish("load event"); });
+      setTimeout(function () { finish("still running"); }, 15000);
+      f.style.cssText = "width:100%;height:420px;border:0;border-radius:8px;background:#000";
+      f.src = ORIGIN + "/index.html#nxgo";
+      box.appendChild(f);
+
+      if (location.hostname === IP) {
+        timedFetch("/index.html").then(function (r) {
+          var marker = r.ok && r.body.indexOf("/*NXP2*/") >= 0;
+          add("[same-origin] /index.html", r.ok, r.ok ? (r.status + " · " + r.len + "B · marker=" + marker + " · " + r.ms + "ms") : r.err);
+        }).then(function () {
+          return timedFetch("/owner/ak");
+        }).then(function (r) {
+          add("[same-origin] /owner/ak (decrypt key)", r.ok, r.ok ? (r.status + " · " + r.len + "B · " + r.ms + "ms") : (r.err + " · " + r.ms + "ms"));
+        }).then(function () {
+          add("[same-origin] app iframe content", null, "see the preview above; blank/white means the HTML loaded but the app did not boot");
+          render();
+        });
+      } else {
+        add("[same-origin] deep app tests", null, "open this same file from https://" + IP + "/diag.xhtml to run them");
+      }
+    }).then(function () {
+      var b = new Blob(["window.__nxesm=1;"], { type: "text/javascript" });
+      var s = document.createElement("script");
+      s.type = "module";
+      var done = false;
+      var t = setTimeout(function () { if (!done) { done = true; setEsmm(false, "timeout"); } }, 4000);
+      s.onload = function () { if (!done) { done = true; clearTimeout(t); setEsmm(!!window.__nxesm, "loaded"); } };
+      s.onerror = function () { if (!done) { done = true; clearTimeout(t); setEsmm(false, "error"); } };
+      s.src = URL.createObjectURL(b);
+      document.head.appendChild(s);
+    });
+
+    function setEsmm(ok, note) {
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].name === "ES modules") { rows[i].ok = ok; rows[i].val = ok ? "supported" : ("MISSING (" + note + ")"); }
+      }
+      render();
+    }
+    render();
+  }
+
+  document.getElementById("copy").addEventListener("click", function () {
+    var txt = rawEl.textContent;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { this.textContent = "copied"; }.bind(this), function () { window.prompt("Copy the results:", txt); });
+    } else {
+      window.prompt("Copy the results:", txt);
+    }
+  });
+  document.getElementById("open").addEventListener("click", function () { window.open(ORIGIN + "/index.html#nxgo", "_blank"); });
+  document.getElementById("rerun").addEventListener("click", run);
+  run();
+})();
+]]></script>
+</body></html>
