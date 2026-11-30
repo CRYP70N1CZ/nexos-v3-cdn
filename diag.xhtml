@@ -60,6 +60,10 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
     return "?";
   }
   function feat(name, cond) { add(name, cond, cond ? "supported" : "MISSING"); }
+  function stat(r) {
+    return r.ok ? (r.status + " · " + r.len + "B · " + r.ms + "ms")
+                : ((r.err || ("HTTP " + r.status)) + " · " + r.ms + "ms");
+  }
   function timedFetch(url, opts, ms) {
     ms = ms || 9000;
     var ac = new AbortController();
@@ -140,13 +144,17 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
     timedFetch(TXT).then(function (r) {
       if (r.ok) add("this mirror serves repo files", true, "diag.txt " + r.status + " · " + r.len + "B · " + r.ms + "ms · " + JSON.stringify(r.body));
       else add("this mirror serves repo files", false, "diag.txt " + r.err + " · " + r.ms + "ms");
+      if (location.hostname === IP) {
+        add("other jsDelivr mirrors", null, "skipped here — this copy is served from the bare IP, not jsDelivr");
+        return Promise.resolve();
+      }
       var mirrors = ["gcore.jsdelivr.net", "cdn.jsdelivr.net", "fastly.jsdelivr.net"];
       var mi = 0;
       function nextMirror() {
         if (mi >= mirrors.length) return Promise.resolve();
         var m = mirrors[mi++];
         return timedFetch("https://" + m + TXT).then(function (r) {
-          add("mirror " + m, r.ok, r.ok ? (r.status + " · " + r.len + "B · " + r.ms + "ms") : (r.err + " · " + r.ms + "ms"));
+          add("mirror " + m, r.ok, stat(r));
           return nextMirror();
         });
       }
@@ -182,11 +190,11 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
       if (location.hostname === IP) {
         timedFetch("/index.html").then(function (r) {
           var marker = r.ok && r.body.indexOf("/*NXP2*/") >= 0;
-          add("[same-origin] /index.html", r.ok, r.ok ? (r.status + " · " + r.len + "B · marker=" + marker + " · " + r.ms + "ms") : r.err);
+          add("[same-origin] /index.html", r.ok, r.ok ? (r.status + " · " + r.len + "B · marker=" + marker + " · " + r.ms + "ms") : (r.err || ("HTTP " + r.status)));
         }).then(function () {
           return timedFetch("/owner/ak");
         }).then(function (r) {
-          add("[same-origin] /owner/ak (decrypt key)", r.ok, r.ok ? (r.status + " · " + r.len + "B · " + r.ms + "ms") : (r.err + " · " + r.ms + "ms"));
+          add("[same-origin] /owner/ak (decrypt key)", r.ok, stat(r));
         }).then(function () {
           add("[same-origin] app iframe content", null, "see the preview above; blank/white means the HTML loaded but the app did not boot");
           render();
