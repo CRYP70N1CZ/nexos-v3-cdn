@@ -1,6 +1,6 @@
 {
   "name": "nexos-v3-cdn",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "NexOS v3 CDN entry files (frame + link diagnostic)",
   "files": [
     "frame.xhtml",
