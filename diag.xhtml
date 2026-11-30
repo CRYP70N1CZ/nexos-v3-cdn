@@ -104,6 +104,12 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
       ws.onclose = function (e) { if (done) return; done = true; clearTimeout(t); res({ ok: false, err: "closed code=" + e.code }); };
     });
   }
+  function h3Test(url) {
+    return fetch(url, { cache: "no-store" }).catch(function () {}).then(function () {
+      var e = performance.getEntriesByName(url)[0];
+      return e ? (e.nextHopProtocol || "unknown") : "no entry";
+    });
+  }
   function imgTest(url, ms) {
     ms = ms || 9000;
     return new Promise(function (res) {
@@ -153,6 +159,7 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
     feat("Proxy", typeof Proxy === "function");
     feat("BigInt", typeof BigInt === "function");
     feat("String.replaceAll", typeof String.prototype.replaceAll === "function");
+    feat("RTCPeerConnection (WebRTC)", typeof RTCPeerConnection === "function");
     add("ES modules", null, "testing…");
 
     timedFetch(TXT).then(function (r) {
@@ -174,6 +181,36 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
       }
       return nextMirror();
     }).then(function () {
+      var CANDS = [
+        ["google", "https://www.google.com/"],
+        ["googleapis", "https://www.googleapis.com/"],
+        ["gcs", "https://storage.googleapis.com/"],
+        ["firestore", "https://firestore.googleapis.com/"],
+        ["firebaseio", "https://firebaseio.com/"],
+        ["cloudflare", "https://www.cloudflare.com/"],
+        ["aws", "https://aws.amazon.com/"],
+        ["microsoft", "https://www.microsoft.com/"],
+        ["npm", "https://registry.npmjs.org/"],
+        ["github-api", "https://api.github.com/"],
+        ["allorigins", "https://api.allorigins.win/"],
+        ["codetabs", "https://api.codetabs.com/"],
+        ["corsproxy", "https://corsproxy.io/"],
+        ["jina", "https://r.jina.ai/"],
+        ["deno", "https://deno.com/"],
+        ["fastly", "https://www.fastly.com/"],
+        ["gcore", "https://gcore.com/"]
+      ];
+      var ci = 0;
+      function nextCand() {
+        if (ci >= CANDS.length) return Promise.resolve();
+        var c = CANDS[ci++];
+        return noCorsTest(c[1], 6000).then(function (r) {
+          add("host " + c[0], r.ok, r.ok ? ("reachable · " + r.ms + "ms") : (r.err + " · " + r.ms + "ms"));
+          return nextCand();
+        });
+      }
+      return nextCand();
+    }).then(function () {
       return noCorsTest(ORIGIN + "/nx-version.json");
     }).then(function (r) {
       add("IP https reachable (no-cors fetch)", r.ok, r.ok ? ("type=" + r.type + " · " + r.ms + "ms") : (r.err + " · " + r.ms + "ms"));
@@ -189,6 +226,10 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
       return wsTest(ORIGIN + "/mrt/");
     }).then(function (r) {
       add("WebSocket to IP (proxy transport)", r.ok, r.ok ? "wss://<ip>/mrt/ opened (filter lets WS through)" : (r.err + "  (filter may be sniping WS)"));
+    }).then(function () {
+      return h3Test(ORIGIN + "/favicon.ico");
+    }).then(function (r) {
+      add("IP HTTP/3 (QUIC) probe", null, "nextHopProtocol=" + r + "  (h3 = QUIC bypassed the filter)");
     }).then(function () {
       var box = document.getElementById("framebox");
       var f = document.createElement("iframe");
