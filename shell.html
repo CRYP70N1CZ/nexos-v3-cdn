@@ -1,8 +1,0 @@
-<!doctype html><html><head><meta charset="utf-8"><title>spike shell</title></head>
-<body style="font:16px monospace">
-<div id="s">static: pending</div>
-<div id="d">dynamic: pending</div>
-<script>
-fetch('/probe-static.txt').then(r=>r.text()).then(t=>document.getElementById('s').textContent='static OK: '+t.trim()).catch(e=>document.getElementById('s').textContent='static ERR '+e);
-fetch('/owner/ak').then(r=>r.status+'').then(t=>document.getElementById('d').textContent='dynamic status '+t).catch(e=>document.getElementById('d').textContent='dynamic ERR '+e);
-</script></body></html>
