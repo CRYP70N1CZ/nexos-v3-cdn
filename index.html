@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>jsd base test</title></head>
+<body style="font:16px monospace">
+<div id="a">root-relative: pending</div>
+<div id="b">relative: pending</div>
+<div id="c">origin: pending</div>
+<script>
+document.getElementById('c').textContent='origin: '+location.origin;
+fetch('/test.txt').then(r=>r.text()).then(t=>document.getElementById('a').textContent='root-relative OK: '+t.trim()).catch(e=>document.getElementById('a').textContent='root-relative ERR: '+e);
+fetch('test.txt').then(r=>r.text()).then(t=>document.getElementById('b').textContent='relative OK: '+t.trim()).catch(e=>document.getElementById('b').textContent='relative ERR: '+e);
+</script></body></html>
