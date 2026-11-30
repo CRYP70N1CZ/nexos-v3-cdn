@@ -75,6 +75,19 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
       return { ok: false, err: String((e && e.message) || e), ms: Math.round(performance.now() - t0) };
     });
   }
+  function noCorsTest(url, ms) {
+    ms = ms || 9000;
+    var ac = new AbortController();
+    var t = setTimeout(function () { ac.abort(); }, ms);
+    var t0 = performance.now();
+    return fetch(url, { mode: "no-cors", signal: ac.signal, cache: "no-store" }).then(function (r) {
+      clearTimeout(t);
+      return { ok: true, type: r.type, ms: Math.round(performance.now() - t0) };
+    }).catch(function (e) {
+      clearTimeout(t);
+      return { ok: false, err: String((e && e.message) || e), ms: Math.round(performance.now() - t0) };
+    });
+  }
   function imgTest(url, ms) {
     ms = ms || 9000;
     return new Promise(function (res) {
@@ -139,7 +152,7 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
       }
       return nextMirror();
     }).then(function () {
-      return timedFetch(ORIGIN + "/nx-version.json", { mode: "no-cors" });
+      return noCorsTest(ORIGIN + "/nx-version.json");
     }).then(function (r) {
       add("IP https reachable (no-cors fetch)", r.ok, r.ok ? ("type=" + r.type + " · " + r.ms + "ms") : (r.err + " · " + r.ms + "ms"));
     }).then(function () {
