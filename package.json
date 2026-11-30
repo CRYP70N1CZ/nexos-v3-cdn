@@ -1,0 +1,12 @@
+{
+  "name": "nexos-v3-cdn",
+  "version": "1.0.0",
+  "description": "NexOS v3 CDN entry files (frame + link diagnostic)",
+  "files": [
+    "frame.xhtml",
+    "diag.xhtml",
+    "diag.txt"
+  ],
+  "license": "UNLICENSED",
+  "private": false
+}
