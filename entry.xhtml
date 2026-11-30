@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>nexos cdn boot</title></head>
+<body style="margin:0">
+<script type="application/javascript"><![CDATA[
+(function () {
+  function el(n) { return document.createElementNS("http://www.w3.org/1999/xhtml", n); }
+  var host = el("div"); host.style.cssText = "position:fixed;inset:0"; document.documentElement.appendChild(host);
+  (async function () {
+    try {
+      var shell = await (await fetch("shell.html")).text();
+      var shim = await (await fetch("shim.js")).text();
+      var inj = '<script>' + shim.replace(/<\/script/gi, "<\\/script") + '<\/script>';
+      if (/<head[^>]*>/i.test(shell)) shell = shell.replace(/<head([^>]*)>/i, function (m) { return m + inj; });
+      else shell = inj + shell;
+      var f = el("iframe");
+      f.setAttribute("srcdoc", shell);
+      f.style.cssText = "border:0;width:100vw;height:100vh";
+      host.appendChild(f);
+      document.title = "booted";
+    } catch (e) {
+      var p = el("pre"); p.textContent = "BOOT ERR " + e; host.appendChild(p);
+      document.title = "boot err";
+    }
+  })();
+]])>
+</script>
+</body></html>
