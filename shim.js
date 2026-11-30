@@ -1,11 +1,12 @@
 (function () {
-  var CDN = "https://cdn.jsdelivr.net/gh/CRYP70N1CZ/nexos-v3-cdn@main/";
+  var SELF = "https://cdn.jsdelivr.net";
+  var CDN = SELF + "/gh/CRYP70N1CZ/nexos-v3-cdn@main/";
   var API = "https://files37.colegiosanmarcel.cl";
   var DYN = ["/owner/", "/nxauth/", "/service/", "/uv/service/", "/wisp/", "/nxaisec/"];
   function route(u) {
     try {
-      var url = new URL(u, location.href);
-      if (url.origin !== location.origin) return u;
+      var url = new URL(u, CDN);
+      if (url.origin !== SELF) return u;
       var p = url.pathname;
       for (var i = 0; i < DYN.length; i++) if (p.indexOf(DYN[i]) === 0) return API + p + url.search;
       return CDN + p.replace(/^\//, "") + url.search;
