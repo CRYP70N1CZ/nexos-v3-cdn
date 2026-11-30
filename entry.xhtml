@@ -12,8 +12,9 @@
       var inj = '<script>' + shim.replace(/<\/script/gi, "<\\/script") + '<\/script>';
       if (/<head[^>]*>/i.test(shell)) shell = shell.replace(/<head([^>]*)>/i, function (m) { return m + inj; });
       else shell = inj + shell;
+      var blob = new Blob([shell], { type: "text/html" });
       var f = el("iframe");
-      f.setAttribute("srcdoc", shell);
+      f.setAttribute("src", URL.createObjectURL(blob));
       f.style.cssText = "border:0;width:100vw;height:100vh";
       host.appendChild(f);
       document.title = "booted";
