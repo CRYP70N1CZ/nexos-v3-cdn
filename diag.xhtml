@@ -92,6 +92,18 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
       return { ok: false, err: String((e && e.message) || e), ms: Math.round(performance.now() - t0) };
     });
   }
+  function wsTest(url, ms) {
+    ms = ms || 9000;
+    return new Promise(function (res) {
+      var ws;
+      try { ws = new WebSocket(url); } catch (e) { res({ ok: false, err: "construct: " + e.message }); return; }
+      var done = false;
+      var t = setTimeout(function () { if (done) return; done = true; try { ws.close(); } catch (e) {} res({ ok: false, err: "timeout " + ms + "ms" }); }, ms);
+      ws.onopen = function () { if (done) return; done = true; clearTimeout(t); res({ ok: true }); try { ws.close(); } catch (e) {} };
+      ws.onerror = function () { if (done) return; done = true; clearTimeout(t); res({ ok: false, err: "handshake error" }); };
+      ws.onclose = function (e) { if (done) return; done = true; clearTimeout(t); res({ ok: false, err: "closed code=" + e.code }); };
+    });
+  }
   function imgTest(url, ms) {
     ms = ms || 9000;
     return new Promise(function (res) {
@@ -119,6 +131,8 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
     document.getElementById("framebox").innerHTML = "";
     render();
 
+    if (location.protocol !== "https:") add("secure context (https)", false, "page is " + location.protocol + " — crypto.subtle + serviceWorker are disabled; open the https:// URL");
+    else add("secure context (https)", true, "https");
     add("page origin", null, location.origin + "  (host " + location.hostname + ")");
     add("user agent", null, ua());
     add("Chrome version", Number(chromeVer()) >= 80, chromeVer() + "  (" + os() + ")");
@@ -171,6 +185,10 @@ pre{white-space:pre-wrap;word-break:break-all;background:#060b18;border:1px soli
       return scriptTest(ORIGIN + "/diag-probe.js");
     }).then(function (r) {
       add("IP serves the app's JS", r.ok, r.ok ? "diag-probe.js executed" : (r.err || "loaded but did not execute"));
+    }).then(function () {
+      return wsTest(ORIGIN + "/mrt/");
+    }).then(function (r) {
+      add("WebSocket to IP (proxy transport)", r.ok, r.ok ? "wss://<ip>/mrt/ opened (filter lets WS through)" : (r.err + "  (filter may be sniping WS)"));
     }).then(function () {
       var box = document.getElementById("framebox");
       var f = document.createElement("iframe");
